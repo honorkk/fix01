@@ -392,8 +392,8 @@
     }
 
     // 顏色特徵判斷（依室內燈光可能需微調 S 門檻）
-    function isCopper(c) { return c.s >= 55 && (c.h <= 18 || c.h >= 165); }
-    function isGold(c)   { return c.s >= 75 && c.h >= 18 && c.h <= 34; }
+    function isCopper(c) { return c.s >= 42 && (c.h <= 20 || c.h >= 165); }
+    function isGold(c)   { return c.s >= 80 && c.h >= 18 && c.h <= 34; }
     function isSilver(c) { return c.s < 55; }
 
     function renderResult() {
