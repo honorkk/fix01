@@ -328,10 +328,6 @@
         const radii = rawCoins.map(c => c.r).sort((a, b) => a - b);
         const maxFound = radii[radii.length - 1];
         // 若最大顆顏色偏金黃，假設它是 50 元 (28mm)，換算 10 元 (26mm)
-        const largest = rawCoins.find(c => c.r === maxFound);
-        if (largest && isGold(largest)) {
-          ref10Radius = maxFound * (26 / 28);
-        } else {
           // 否則暫時把最大顆視為 10 元基準
           ref10Radius = maxFound;
         }
