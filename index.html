@@ -1,631 +1,434 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>設備資產管理系統</title>
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>新台幣硬幣辨識與加總 (OpenCV.js)</title>
   <style>
     :root {
-      --primary: #0284c7;
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --success: #22c55e;
-      --danger: #ef4444;
+      --bg: #111827;
+      --card: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --c1: #f97316;   /* 1元 橘紅銅 */
+      --c5: #94a3b8;   /* 5元 銀灰 */
+      --c10: #38bdf8;  /* 10元 淺藍標示銀白 */
+      --c50: #eab308;  /* 50元 金黃 */
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 12px; min-height: 100vh; display: flex; justify-content: center; }
-    .app { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
-
-    /* 頂部分頁切換 */
-    .tab-bar {
-      display: flex;
-      background: var(--card);
-      border-radius: 10px;
-      padding: 4px;
-      border: 1px solid var(--border);
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
     }
-    .tab-btn {
-      flex: 1;
-      padding: 10px;
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      font-weight: 700;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 14px;
-      transition: 0.2s;
-    }
-    .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
-    }
-
+    .container { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 1.25rem; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; }
     .card {
       background: var(--card);
-      border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+      border: 1px solid #374151;
     }
-
-    /* 掃描相機視窗 */
-    #reader {
-      width: 100%;
+    .status {
+      font-size: 0.85rem;
+      padding: 6px 10px;
       border-radius: 8px;
-      overflow: hidden;
-      border: 2px dashed #0284c7;
-      background: #000;
-      margin-bottom: 8px;
-      position: relative;
-      min-height: 200px;
+      background: #374151;
+      display: inline-block;
+      margin-bottom: 10px;
     }
-
-    /* iOS / Android 鏡頭畫面防變形優化 */
-    #reader video {
-      width: 100% !important;
-      height: 100% !important;
-      object-fit: cover !important;
-      border-radius: 6px;
-      -webkit-transform: translateZ(0);
-    }
-
-    .form-group { margin-top: 10px; }
-    label { display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px; }
-    input[type="text"], select {
-      width: 100%;
-      padding: 10px 12px;
-      background: #0f172a;
-      border: 1.5px solid var(--border);
-      color: #fff;
-      border-radius: 8px;
-      font-size: 15px;
-      outline: none;
-    }
-    input:focus, select:focus { border-color: #38bdf8; }
-
-    /* 照片上傳與預覽 */
-    .photo-preview-box {
-      width: 100%;
-      height: 140px;
-      border: 2px dashed var(--border);
-      border-radius: 8px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      position: relative;
-      background: #0f172a;
-      overflow: hidden;
-      margin-top: 6px;
-    }
-    .photo-preview-box img { width: 100%; height: 100%; object-fit: cover; display: none; }
-    .photo-placeholder { font-size: 13px; color: var(--text-muted); }
-
+    .status.ready { background: #065f46; color: #d1fae5; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .btn {
-      width: 100%;
-      padding: 12px;
-      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
       border: none;
-      font-weight: 700;
-      font-size: 15px;
-      cursor: pointer;
-      margin-top: 12px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 6px;
-      transition: 0.15s;
-    }
-    .btn-primary { background: var(--primary); color: white; }
-    .btn-primary:hover { background: #0369a1; }
-    .btn-success { background: var(--success); color: #052e16; }
-    .btn-sm { padding: 6px 12px; font-size: 13px; width: auto; background: #334155; color: #fff; }
-    .btn-resume { background: #0284c7; color: white; border: 1px solid #38bdf8; display: none; margin-top: 6px; }
-
-    .status-msg {
-      margin-top: 10px;
-      padding: 10px;
-      border-radius: 6px;
-      font-size: 13px;
-      display: none;
-      word-break: break-all;
-    }
-    .msg-success { background: #052e16; color: #4ade80; border: 1px solid #166534; }
-    .msg-error { background: #450a0a; color: #f87171; border: 1px solid #991b1b; }
-
-    /* 查詢結果卡片 */
-    .result-view {
-      margin-top: 12px;
-      padding: 12px;
-      background: #0f172a;
-      border: 1px solid var(--border);
+      padding: 10px 16px;
       border-radius: 8px;
-      display: none;
-      line-height: 1.8;
-      font-size: 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
     }
-    .result-view strong { color: #38bdf8; }
-    .asset-img-display {
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #4b5563; }
+    input[type="file"] { display: none; }
+
+    .canvas-wrap {
+      position: relative;
       width: 100%;
-      max-height: 200px;
-      object-fit: cover;
-      border-radius: 6px;
-      margin-top: 8px;
-      border: 1px solid var(--border);
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
+    canvas {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .placeholder { color: var(--muted); font-size: 0.9rem; padding: 30px; text-align: center; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .coin-box {
+      background: #111827;
+      border-radius: 8px;
+      padding: 8px;
+      text-align: center;
+      border-top: 3px solid #666;
+    }
+    .coin-box.b1 { border-color: var(--c1); }
+    .coin-box.b5 { border-color: var(--c5); }
+    .coin-box.b10 { border-color: var(--c10); }
+    .coin-box.b50 { border-color: var(--c50); }
+    .coin-box .label { font-size: 0.8rem; color: var(--muted); }
+    .coin-box .count { font-size: 1.25rem; font-weight: 700; }
+
+    .total-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-top: 10px;
+      border-top: 1px solid #374151;
+    }
+    .total-val { font-size: 1.6rem; font-weight: 800; color: #34d399; }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 140px 1fr 48px;
+      gap: 8px;
+      align-items: center;
+      font-size: 0.82rem;
+      margin-top: 8px;
+    }
+    input[type="range"] { width: 100%; }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
   </style>
 </head>
 <body>
+  <div class="container">
+    <h1>新台幣硬幣辨識與加總</h1>
+    <div class="sub">使用 OpenCV.js（像素直徑 ＋ HSV 顏色雙重判斷）｜點擊畫面圓框可手動修正幣值</div>
 
-<div class="app">
-  <!-- 頁籤選單 -->
-  <div class="tab-bar">
-    <button class="tab-btn active" onclick="switchTab('tab-add')">➕ 新增設備建檔</button>
-    <button class="tab-btn" onclick="switchTab('tab-search')">🔍 掃描查詢/盤點</button>
-  </div>
-
-  <!-- 相機區 (共用) -->
-  <div class="card" id="cameraCard">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <span style="font-weight:bold; font-size:14px; color:#38bdf8;">📷 鏡頭掃描條碼</span>
-      <button class="btn btn-sm" onclick="restartCamera()">手動啟動/重啟</button>
-    </div>
-    <div id="reader"></div>
-    <button class="btn btn-resume" id="btnResumeScan" onclick="resumeCamera()">▶ 繼續掃描下一件</button>
-    <div style="font-size:12px; color:var(--text-muted); text-align:center; margin-top:4px;">支援手機鏡頭與 PC 外接掃描槍</div>
-  </div>
-
-  <!-- 分頁 1：新增設備 -->
-  <div id="tab-add" class="card">
-    <h3 style="font-size:16px; margin-bottom:4px;">📦 設備詳細資料</h3>
-
-    <div class="form-group">
-      <label>資產/財產編號 (支援條碼槍)</label>
-      <input type="text" id="addAssetId" placeholder="掃描或直接輸入編號" autocomplete="off">
+    <div class="card">
+      <div id="status" class="status">正在載入 OpenCV.js，請稍候...</div>
+      <div class="controls">
+        <label class="btn" id="uploadLabel">
+          拍照 / 選擇照片
+          <input type="file" id="fileInput" accept="image/*" capture="environment" disabled />
+        </label>
+        <button class="btn btn-secondary" id="reprocessBtn" disabled>重新辨識</button>
+      </div>
+      <div class="hint">小技巧：將硬幣攤平放在<strong>深色霧面紙板或滑鼠墊</strong>上、避免重疊與強光直射，準確率最高。</div>
     </div>
 
-    <div class="form-group">
-      <label>設備類別</label>
-      <select id="addName">
-        <option value="主機 PC">主機 PC</option>
-        <option value="液晶螢幕">液晶螢幕</option>
-        <option value="筆記型電腦">筆記型電腦</option>
-        <option value="網路印表機">網路印表機</option>
-        <option value="網路交換器 Switch">網路交換器 Switch</option>
-        <option value="其他周邊">其他周邊</option>
-      </select>
-    </div>
-
-    <div class="form-group">
-      <label>廠牌型號 / 規格</label>
-      <input type="text" id="addSpec" placeholder="例: ASUS D700SER / i7 / 16G">
-    </div>
-
-    <div class="form-group">
-      <label>放置地點 / 使用人</label>
-      <input type="text" id="addLocation" placeholder="例: 3F 資訊科 / 機房">
-    </div>
-
-    <!-- 圖片上傳 -->
-    <div class="form-group">
-      <label>設備照片 (可拍照或選相簿)</label>
-      <input type="file" id="photoInput" accept="image/*" capture="environment" onchange="handlePhotoSelect(event)" style="font-size:13px;">
-      <div class="photo-preview-box" id="previewBox">
-        <span class="photo-placeholder" id="photoPlaceholder">尚無預覽照片</span>
-        <img id="previewImg" alt="預覽">
+    <div class="card">
+      <div class="summary-grid">
+        <div class="coin-box b1"><div class="label">1 元</div><div class="count" id="cnt1">0</div></div>
+        <div class="coin-box b5"><div class="label">5 元</div><div class="count" id="cnt5">0</div></div>
+        <div class="coin-box b10"><div class="label">10 元</div><div class="count" id="cnt10">0</div></div>
+        <div class="coin-box b50"><div class="label">50 元</div><div class="count" id="cnt50">0</div></div>
+      </div>
+      <div class="total-bar">
+        <div>總金額（共 <span id="totalCount">0</span> 枚）</div>
+        <div class="total-val">NT$ <span id="totalAmount">0</span></div>
       </div>
     </div>
 
-    <button class="btn btn-primary" id="btnAddSubmit" onclick="submitNewAsset()">新增並存入試算表</button>
-    <div class="status-msg" id="addStatus"></div>
-  </div>
-
-  <!-- 分頁 2：查詢與盤點 -->
-  <div id="tab-search" class="card" style="display:none;">
-    <h3 style="font-size:16px; margin-bottom:4px;">🔍 查詢與狀態更新</h3>
-
-    <div class="form-group">
-      <label>請掃描或輸入要查詢的編號 (支援條碼槍)</label>
-      <div style="display:flex; gap:8px;">
-        <input type="text" id="searchAssetId" placeholder="輸入或條碼槍直接掃入" autocomplete="off">
-        <button class="btn btn-primary" style="width:80px; margin:0;" onclick="fetchAssetDetail()">查詢</button>
+    <div class="card">
+      <div class="canvas-wrap">
+        <div class="placeholder" id="placeholder">請先拍照或選擇包含硬幣的照片</div>
+        <canvas id="outputCanvas" style="display:none;"></canvas>
       </div>
     </div>
 
-    <div class="status-msg" id="searchStatus"></div>
-
-    <!-- 查詢結果資訊卡 -->
-    <div class="result-view" id="resultCard">
-      <div><strong>財產編號：</strong><span id="resId"></span></div>
-      <div><strong>設備名稱：</strong><span id="resName"></span></div>
-      <div><strong>型號規格：</strong><span id="resSpec"></span></div>
-      <div><strong>放置地點：</strong><span id="resLocation"></span></div>
-      <div><strong>盤點狀態：</strong><span id="resStatus" style="font-weight:bold; color:#4ade80;"></span></div>
-      <div id="resPhotoBox" style="display:none;">
-        <strong style="display:block; margin-top:6px;">設備照片：</strong>
-        <img id="resPhoto" class="asset-img-display" src="" alt="設備照片">
+    <div class="card">
+      <strong style="font-size:0.9rem;">參數微調（若漏抓或誤判可調整後點「重新辨識」）</strong>
+      <div class="slider-row">
+        <span>圓形敏感度 (param2)</span>
+        <input type="range" id="param2" min="20" max="60" value="35" />
+        <span id="param2Val">35</span>
       </div>
-
-      <button class="btn btn-success" style="margin-top:12px;" onclick="markAsAudited()">✔ 標記為已盤點</button>
+      <div class="slider-row">
+        <span>最小半徑 (px)</span>
+        <input type="range" id="minRadius" min="15" max="80" value="25" />
+        <span id="minRadiusVal">25</span>
+      </div>
+      <div class="slider-row">
+        <span>最大半徑 (px)</span>
+        <input type="range" id="maxRadius" min="50" max="180" value="110" />
+        <span id="maxRadiusVal">110</span>
+      </div>
+      <div class="slider-row">
+        <span>10元半徑基準 (px)</span>
+        <input type="range" id="ref10R" min="20" max="150" value="0" />
+        <span id="ref10RVal">自動</span>
+      </div>
+      <div class="hint">「10元半徑基準」設為 0 時會自動推算；若拍攝高度固定，手動調到接近 10 元的半徑會更精準。</div>
     </div>
   </div>
-</div>
 
-<script>
-const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzZwm0jdYx8hPyWHBWkkj3-zj3JU5PZwdi35Cuh6eap4xqilK-4EUWvLDZkWP2YKUew/exec";
+  <!-- 載入 OpenCV.js -->
+  <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady();"></script>
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const reprocessBtn = document.getElementById('reprocessBtn');
+    const statusEl = document.getElementById('status');
+    const canvas = document.getElementById('outputCanvas');
+    const ctx = canvas.getContext('2d');
+    const placeholder = document.getElementById('placeholder');
 
-let currentTab = "tab-add";
-let base64Image = "";
+    const sliders = ['param2', 'minRadius', 'maxRadius', 'ref10R'];
+    sliders.forEach(id => {
+      const el = document.getElementById(id);
+      const valEl = document.getElementById(id + 'Val');
+      el.addEventListener('input', () => {
+        valEl.textContent = (id === 'ref10R' && el.value == '0') ? '自動' : el.value;
+      });
+    });
 
-// 掃描防抖與鎖定變數
-let isCoolingDown = false;
-let html5QrCode = null;
+    let loadedImg = null;
+    let detectedCoins = []; // { x, y, r, value, h, s, v }
+    const COLOR_MAP = {
+      1: '#f97316',
+      5: '#cbd5e1',
+      10: '#38bdf8',
+      50: '#eab308',
+      0: '#ef4444' // 忽略
+    };
+    const CYCLE = [1, 5, 10, 50, 0];
 
-// iOS Safari / PC 延遲初始化 Web Audio
-let audioCtx = null;
-function getAudioContext() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-  return audioCtx;
-}
-
-function playBeep() {
-  try {
-    const ctx = getAudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(2400, ctx.currentTime);
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.08);
-  } catch (e) {
-    console.warn("音訊播放略過:", e);
-  }
-}
-
-// 分頁切換
-function switchTab(tabId) {
-  getAudioContext();
-
-  currentTab = tabId;
-  document.querySelectorAll(".tab-btn").forEach((btn, idx) => {
-    btn.classList.toggle("active", (idx === 0 && tabId === "tab-add") || (idx === 1 && tabId === "tab-search"));
-  });
-  document.getElementById("tab-add").style.display = tabId === "tab-add" ? "block" : "none";
-  document.getElementById("tab-search").style.display = tabId === "tab-search" ? "block" : "none";
-  
-  resumeCamera();
-  focusTargetInput();
-}
-
-function focusTargetInput() {
-  setTimeout(() => {
-    if (currentTab === "tab-add") {
-      const el = document.getElementById("addAssetId");
-      if (el) { el.focus(); el.select(); }
-    } else {
-      const el = document.getElementById("searchAssetId");
-      if (el) { el.focus(); el.select(); }
+    function onOpenCvReady() {
+      cv['onRuntimeInitialized'] = () => {
+        statusEl.textContent = 'OpenCV.js 就緒！可以拍照了';
+        statusEl.classList.add('ready');
+        fileInput.disabled = false;
+      };
     }
-  }, 100);
-}
 
-// 圖片壓縮並轉為 Base64
-function handlePhotoSelect(event) {
-  const file = event.target.files[0];
-  if (!file) return;
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          loadedImg = img;
+          reprocessBtn.disabled = false;
+          processImage();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
 
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    const img = new Image();
-    img.onload = function() {
-      const canvas = document.createElement("canvas");
-      const maxW = 800;
-      let w = img.width, h = img.height;
-      if (w > maxW) {
-        h = Math.round((h * maxW) / w);
-        w = maxW;
+    reprocessBtn.addEventListener('click', () => {
+      if (loadedImg) processImage();
+    });
+
+    // 點擊畫面圓框手動切換幣值
+    canvas.addEventListener('click', (e) => {
+      if (!detectedCoins.length) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const clickX = (e.clientX - rect.left) * scaleX;
+      const clickY = (e.clientY - rect.top) * scaleY;
+
+      for (const coin of detectedCoins) {
+        const dist = Math.hypot(clickX - coin.x, clickY - coin.y);
+        if (dist <= coin.r) {
+          const nextIdx = (CYCLE.indexOf(coin.value) + 1) % CYCLE.length;
+          coin.value = CYCLE[nextIdx];
+          renderResult();
+          break;
+        }
       }
+    });
+
+    function processImage() {
+      // 1. 縮放圖片至固定寬度，兼顧速度與參數一致性
+      const MAX_W = 800;
+      const scale = loadedImg.width > MAX_W ? MAX_W / loadedImg.width : 1;
+      const w = Math.round(loadedImg.width * scale);
+      const h = Math.round(loadedImg.height * scale);
+
       canvas.width = w;
       canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0, w, h);
+      canvas.style.display = 'block';
+      placeholder.style.display = 'none';
+      ctx.drawImage(loadedImg, 0, 0, w, h);
 
-      base64Image = canvas.toDataURL("image/jpeg", 0.7);
-      document.getElementById("previewImg").src = base64Image;
-      document.getElementById("previewImg").style.display = "block";
-      document.getElementById("photoPlaceholder").style.display = "none";
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
-}
+      const src = cv.imread(canvas);
+      const gray = new cv.Mat();
+      const blurred = new cv.Mat();
+      const hsv = new cv.Mat();
+      const circles = new cv.Mat();
 
-// 相機條碼掃描核心（加入安全環境檢查與階梯式降級）
-function startCamera() {
-  // 1. 安全連線檢查 (HTTPS 或 localhost)
-  const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  if (!isSecure) {
-    const msg = "⚠️ 手機鏡頭限制：網址必須以 HTTPS 開頭才能啟用相機。目前連線為非加密環境，請改用 HTTPS 網址開啟（PC 條碼槍可照常使用）。";
-    showMsg(currentTab === "tab-add" ? "addStatus" : "searchStatus", msg, "error");
-    return;
-  }
+      // 2. 轉灰階與高斯模糊降低反光雜訊
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(gray, blurred, new cv.Size(9, 9), 2, 2);
 
-  if (!html5QrCode) {
-    const formatsToSupport = [
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.QR_CODE,
-      Html5QrcodeSupportedFormats.EAN_13
-    ];
+      // 3. 轉 HSV 供顏色分析
+      const rgb = new cv.Mat();
+      cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+      cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
 
-    html5QrCode = new Html5Qrcode("reader", {
-      formatsToSupport: formatsToSupport,
-      verbose: false
-    });
-  }
+      // 4. 霍夫圓偵測
+      const param2 = parseInt(document.getElementById('param2').value, 10);
+      const minR = parseInt(document.getElementById('minRadius').value, 10);
+      const maxR = parseInt(document.getElementById('maxRadius').value, 10);
+      cv.HoughCircles(
+        blurred,
+        circles,
+        cv.HOUGH_GRADIENT,
+        1.2,
+        minR * 1.8, // 圓心最小距離，避免同一顆重複抓
+        100,
+        param2,
+        minR,
+        maxR
+      );
 
-  const qrboxFunction = (viewfinderWidth, viewfinderHeight) => {
-    const qrboxWidth = Math.floor(viewfinderWidth * 0.85);
-    const qrboxHeight = Math.max(Math.floor(qrboxWidth / 2.2), 90);
-    return { width: qrboxWidth, height: qrboxHeight };
-  };
+      // 5. 讀取每顆硬幣的半徑與中心區域 HSV 平均值
+      const rawCoins = [];
+      for (let i = 0; i < circles.cols; i++) {
+        const cx = circles.data32F[i * 3];
+        const cy = circles.data32F[i * 3 + 1];
+        const r = circles.data32F[i * 3 + 2];
 
-  const cameraConfig = {
-    fps: 12,
-    qrbox: qrboxFunction,
-    aspectRatio: 1.0
-  };
-
-  const onScanSuccess = (decodedText) => {
-    if (isCoolingDown) return;
-
-    isCoolingDown = true;
-    playBeep();
-
-    try {
-      if (html5QrCode.getState() === Html5QrcodeScannerState.SCANNING) {
-        html5QrCode.pause();
-      }
-    } catch (err) {
-      console.warn(err);
-    }
-
-    document.getElementById("btnResumeScan").style.display = "block";
-
-    if (currentTab === "tab-add") {
-      document.getElementById("addAssetId").value = decodedText;
-      showMsg("addStatus", `✅ 已鎖定條碼：${decodedText}（已暫停掃描）`, "success");
-    } else {
-      document.getElementById("searchAssetId").value = decodedText;
-      fetchAssetDetail();
-    }
-  };
-
-  // 嘗試啟動封裝函式
-  const runStart = (constraints) => html5QrCode.start(constraints, cameraConfig, onScanSuccess, () => {});
-
-  // 第一階段：優先嘗試後置相機 (寬鬆約束避免 OverconstrainedError)
-  runStart({ facingMode: "environment" })
-    .catch((err) => {
-      console.warn("後置鏡頭啟動失敗，嘗試降級啟動預設鏡頭...", err);
-      // 第二階段：降級至前置或任意可用鏡頭
-      return runStart({ facingMode: "user" });
-    })
-    .catch((finalErr) => {
-      console.warn("相機無法啟動：", finalErr);
-      let tip = "相機啟動失敗：" + (finalErr.name || finalErr.message);
-
-      if (finalErr.name === "NotAllowedError" || finalErr.name === "PermissionDeniedError") {
-        tip = "❌ 鏡頭權限被拒絕。請至手機「設定 > Safari / Chrome」開啟相機存取授權後重新整理。";
-      } else if (finalErr.name === "NotFoundError" || finalErr.name === "DevicesNotFoundError") {
-        tip = "ℹ️ 未偵測到可用相機（若為 PC，可直接使用實體條碼槍掃描）。";
+        const hsvAvg = sampleCircleHSV(hsv, cx, cy, r * 0.65);
+        rawCoins.push({ x: cx, y: cy, r, ...hsvAvg, value: 0 });
       }
 
-      showMsg(currentTab === "tab-add" ? "addStatus" : "searchStatus", tip, "error");
-    });
-}
+      // 6. 估算基準比例（新台幣直徑: 1元=20, 5元=22, 10元=26, 50元=28 mm）
+      const manualRef10 = parseInt(document.getElementById('ref10R').value, 10);
+      let ref10Radius = manualRef10;
 
-// 恢復掃描
-function resumeCamera() {
-  isCoolingDown = false;
-  document.getElementById("btnResumeScan").style.display = "none";
-  try {
-    if (html5QrCode && html5QrCode.getState() === Html5QrcodeScannerState.PAUSED) {
-      html5QrCode.resume();
-    }
-  } catch (err) {
-    console.warn(err);
-  }
-}
-
-// 重啟相機
-function restartCamera() {
-  getAudioContext();
-  if (html5QrCode && html5QrCode.isScanning) {
-    html5QrCode.stop().then(() => {
-      isCoolingDown = false;
-      document.getElementById("btnResumeScan").style.display = "none";
-      startCamera();
-    }).catch(() => startCamera());
-  } else {
-    isCoolingDown = false;
-    document.getElementById("btnResumeScan").style.display = "none";
-    startCamera();
-  }
-}
-
-// 1. 新增資產存入試算表
-async function submitNewAsset() {
-  const assetId = document.getElementById("addAssetId").value.trim();
-  const name = document.getElementById("addName").value;
-  const spec = document.getElementById("addSpec").value.trim();
-  const location = document.getElementById("addLocation").value.trim();
-  const btn = document.getElementById("btnAddSubmit");
-
-  if (!assetId) {
-    alert("請先掃描或輸入資產編號！");
-    focusTargetInput();
-    return;
-  }
-
-  btn.disabled = true;
-  btn.innerText = "資料與照片上傳中...";
-  showMsg("addStatus", "正在儲存資料與照片至雲端...", "success");
-
-  const payload = {
-    action: "add",
-    assetId: assetId,
-    name: name,
-    spec: spec,
-    location: location,
-    imageBase64: base64Image,
-    imageType: "image/jpeg"
-  };
-
-  try {
-    const res = await fetch(GAS_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
-    const result = await res.json();
-
-    if (result.success) {
-      showMsg("addStatus", `✅ [${assetId}] 已成功建立！`, "success");
-      document.getElementById("addAssetId").value = "";
-      document.getElementById("addSpec").value = "";
-      document.getElementById("previewImg").style.display = "none";
-      document.getElementById("photoPlaceholder").style.display = "block";
-      base64Image = "";
-      resumeCamera();
-      focusTargetInput();
-    } else {
-      showMsg("addStatus", `❌ ${result.message}`, "error");
-    }
-  } catch (err) {
-    showMsg("addStatus", "上傳失敗：" + err.message, "error");
-  } finally {
-    btn.disabled = false;
-    btn.innerText = "新增並存入試算表";
-  }
-}
-
-// 2. 查詢資產資料
-async function fetchAssetDetail() {
-  const assetId = document.getElementById("searchAssetId").value.trim();
-  if (!assetId) {
-    alert("請輸入或掃描資產編號！");
-    focusTargetInput();
-    return;
-  }
-
-  showMsg("searchStatus", "查詢中...", "success");
-  document.getElementById("resultCard").style.display = "none";
-
-  try {
-    const res = await fetch(`${GAS_API_URL}?assetId=${encodeURIComponent(assetId)}`);
-    const result = await res.json();
-
-    if (result.success) {
-      document.getElementById("searchStatus").style.display = "none";
-      const item = result.data;
-      document.getElementById("resId").innerText = item.assetId;
-      document.getElementById("resName").innerText = item.name;
-      document.getElementById("resSpec").innerText = item.spec;
-      document.getElementById("resLocation").innerText = item.location;
-      document.getElementById("resStatus").innerText = item.status;
-
-      if (item.photoUrl && item.photoUrl.startsWith("http")) {
-        const fileId = item.photoUrl.split("/d/")[1]?.split("/")[0];
-        document.getElementById("resPhoto").src = fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w600` : item.photoUrl;
-        document.getElementById("resPhotoBox").style.display = "block";
-      } else {
-        document.getElementById("resPhotoBox").style.display = "none";
+      if (ref10Radius === 0 && rawCoins.length > 0) {
+        // 自動推算：取偏銀白且較大顆的硬幣或中位數粗估 10 元半徑
+        const radii = rawCoins.map(c => c.r).sort((a, b) => a - b);
+        const maxFound = radii[radii.length - 1];
+        // 若最大顆顏色偏金黃，假設它是 50 元 (28mm)，換算 10 元 (26mm)
+        const largest = rawCoins.find(c => c.r === maxFound);
+        if (largest && isGold(largest)) {
+          ref10Radius = maxFound * (26 / 28);
+        } else {
+          // 否則暫時把最大顆視為 10 元基準
+          ref10Radius = maxFound;
+        }
       }
 
-      document.getElementById("resultCard").style.display = "block";
-    } else {
-      showMsg("searchStatus", `❌ ${result.message}`, "error");
+      // 7. 結合「相對直徑」與「HSV 顏色」分類
+      detectedCoins = rawCoins.map(coin => {
+        const ratio = ref10Radius > 0 ? coin.r / ref10Radius : 1;
+        // 理論 ratio: 1元=0.769, 5元=0.846, 10元=1.000, 50元=1.077
+        let val = 10;
+
+        if (isCopper(coin) && ratio < 0.88) {
+          val = 1;
+        } else if (isGold(coin) && ratio > 0.96) {
+          val = 50;
+        } else {
+          // 以尺寸做主要分類，再用顏色微調
+          if (ratio < 0.81) {
+            val = isSilver(coin) ? 5 : 1;
+          } else if (ratio < 0.92) {
+            val = isCopper(coin) ? 1 : 5;
+          } else if (ratio < 1.04) {
+            val = isGold(coin) ? 50 : 10;
+          } else {
+            val = 50;
+          }
+        }
+        return { ...coin, value: val };
+      });
+
+      // 釋放 OpenCV 記憶體
+      src.delete(); rgb.delete(); gray.delete(); blurred.delete(); hsv.delete(); circles.delete();
+
+      renderResult();
     }
-  } catch (err) {
-    showMsg("searchStatus", "查詢連線失敗：" + err.message, "error");
-  } finally {
-    focusTargetInput();
-  }
-}
 
-// 3. 標記盤點
-async function markAsAudited() {
-  const assetId = document.getElementById("resId").innerText;
-  try {
-    const res = await fetch(GAS_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "updateStatus", assetId: assetId })
-    });
-    const result = await res.json();
-    if (result.success) {
-      alert("✅ 盤點成功！試算表狀態已更新。");
-      document.getElementById("resStatus").innerText = "已盤點 (剛剛)";
-      resumeCamera();
-      focusTargetInput();
-    } else {
-      alert("更新失敗：" + result.message);
+    // 計算硬幣內部像素的 HSV 平均值 (OpenCV H:0-180, S:0-255, V:0-255)
+    function sampleCircleHSV(hsvMat, cx, cy, sampleR) {
+      let sumH = 0, sumS = 0, sumV = 0, count = 0;
+      const x0 = Math.max(0, Math.floor(cx - sampleR));
+      const x1 = Math.min(hsvMat.cols - 1, Math.ceil(cx + sampleR));
+      const y0 = Math.max(0, Math.floor(cy - sampleR));
+      const y1 = Math.min(hsvMat.rows - 1, Math.ceil(cy + sampleR));
+
+      for (let y = y0; y <= y1; y += 2) {
+        for (let x = x0; x <= x1; x += 2) {
+          if (Math.hypot(x - cx, y - cy) <= sampleR) {
+            const p = hsvMat.ucharPtr(y, x);
+            sumH += p[0];
+            sumS += p[1];
+            sumV += p[2];
+            count++;
+          }
+        }
+      }
+      if (!count) return { h: 0, s: 0, v: 0 };
+      return { h: sumH / count, s: sumS / count, v: sumV / count };
     }
-  } catch (err) {
-    alert("連線失敗：" + err.message);
-  }
-}
 
-function showMsg(id, text, type) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.style.display = "block";
-  el.className = `status-msg ${type === 'success' ? 'msg-success' : 'msg-error'}`;
-  el.innerText = text;
-}
+    // 顏色特徵判斷（依室內燈光可能需微調 S 門檻）
+    function isCopper(c) { return c.s >= 42 && (c.h <= 20 || c.h >= 165); }
+    function isGold(c)   { return c.s >= 48 && c.h >= 18 && c.h <= 36; }
+    function isSilver(c) { return c.s < 40; }
 
-// 頁面載入與 PC 條碼槍 Enter 監聽
-window.addEventListener("load", () => {
-  startCamera();
-  focusTargetInput();
+    function renderResult() {
+      // 重繪底圖與標註圓框
+      ctx.drawImage(loadedImg, 0, 0, canvas.width, canvas.height);
+      const counts = { 1: 0, 5: 0, 10: 0, 50: 0 };
 
-  const addInput = document.getElementById("addAssetId");
-  const searchInput = document.getElementById("searchAssetId");
+      detectedCoins.forEach(c => {
+        if (c.value > 0) counts[c.value]++;
+        const color = COLOR_MAP[c.value] || '#fff';
 
-  if (addInput) {
-    addInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        playBeep();
-        document.getElementById("addSpec").focus();
-      }
-    });
-  }
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = color;
+        ctx.stroke();
 
-  if (searchInput) {
-    searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        playBeep();
-        fetchAssetDetail();
-      }
-    });
-  }
-});
-</script>
+        // 標籤文字
+        const label = c.value === 0 ? 'X' : `$${c.value}`;
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(c.x - 24, c.y - 14, 48, 28);
+        ctx.fillStyle = color;
+        ctx.fillText(label, c.x, c.y);
+      });
 
+      document.getElementById('cnt1').textContent = counts[1];
+      document.getElementById('cnt5').textContent = counts[5];
+      document.getElementById('cnt10').textContent = counts[10];
+      document.getElementById('cnt50').textContent = counts[50];
+
+      const totalCount = counts[1] + counts[5] + counts[10] + counts[50];
+      const totalAmount = counts[1] * 1 + counts[5] * 5 + counts[10] * 10 + counts[50] * 50;
+      document.getElementById('totalCount').textContent = totalCount;
+      document.getElementById('totalAmount').textContent = totalAmount;
+    }
+  </script>
 </body>
 </html>
